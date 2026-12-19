@@ -42,9 +42,17 @@ AFFILIATE_URLS = {
     "shed_gear_au_w1b2_s04_drill_bits": "https://www.amazon.com.au/s?k=m35+cobalt+drill+bit+set+metric&tag=mp2-shed-22",
     "shed_gear_au_w1b2_s05_spanners": "https://www.amazon.com.au/s?k=metric+ratcheting+spanner+set&tag=mp2-shed-22",
     "shed_gear_au_w1b2_s06_multimeter": "https://www.amazon.com.au/s?k=cat+iii+digital+multimeter&tag=mp2-shed-22",
+    # Quality Bar v2 (Batch 3 Shorts #7-#10): verified live direct Amazon AU product links
+    "shed_gear_au_w1b3_s07_screw_extractors": "https://www.amazon.com.au/dp/B000F9ANQW?tag=mp2-shed-22",
+    "shed_gear_au_w1b3_s08_digital_caliper": "https://www.amazon.com.au/dp/B08ZXVLN98?tag=mp2-shed-22",
+    "shed_gear_au_w1b3_s09_wire_stripper_crimper": "https://www.amazon.com.au/dp/B08VVX6PWJ?tag=mp2-shed-22",
+    "shed_gear_au_w1b3_s10_magnetic_parts_tray": "https://www.amazon.com.au/dp/B08BWLTK1D?tag=mp2-shed-22",
 }
+APPROVED_DIRECT_PRODUCT_URL_PATTERN = re.compile(
+    r"^https://www\.amazon\.com\.au/dp/[A-Z0-9]{10}\?tag=mp2-shed-22$"
+)
 APPROVED_AFFILIATE_URL_PATTERN = re.compile(
-    r"^https://www\.amazon\.com\.au/s\?k=[A-Za-z0-9+._%-]+&tag=mp2-shed-22$"
+    r"^https://www\.amazon\.com\.au/(?:s\?k=[A-Za-z0-9+._%-]+&|dp/[A-Z0-9]{10}\?)tag=mp2-shed-22$"
 )
 ANY_URL_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
 

@@ -3,7 +3,7 @@
 
 ## Current state
 - Phase: verifying (APPROVE-FIRST GATE — Batch 2 Shorts 4-6 rendered, 0 public uploads)
-- Branch + PR: battle/w1b2-pipeline-upgrade — PR #3 pending link
+- Branch + PR: battle/w1b2-pipeline-upgrade — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/3
 - Last verified run: 39/39 unit tests OK; 3/3 Batch 2 Shorts pass Automated QC + all 5 compliance gates
 
 ## Batch 2 (v3) upgrades (OSS R&D: MoneyPrinterPro, MoneyPrinterTurbo, pysubs2 — all MIT)

@@ -3,7 +3,7 @@
 
 ## Current state
 - Phase: verifying (APPROVE-FIRST GATE — 3 Shorts rendered, 0 public uploads)
-- Branch + PR: battle/w1-shed-gear-au — (opening PR)
+- Branch + PR: battle/w1-shed-gear-au — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/2
 - Last verified run: PYTHONPATH=src ./venv/bin/python -m unittest discover -s tests -v (27/27 OK) + 3 Shed Gear AU Shorts rendered & compliance-gated (1080x1920 H.264/AAC, $0.00)
 
 ## Costs (cumulative this battle)

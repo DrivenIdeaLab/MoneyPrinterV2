@@ -5,7 +5,7 @@
 - Phase: prep verified (awaiting homelab NanoBanana3 renders into MoneyPrinter-Lab/artifacts/mp2/)
 - Branch + PRs:
   - MoneyPrinter-Lab: mp2/w1b3-nanobanana3-jobs — https://github.com/DrivenIdeaLab/MoneyPrinter-Lab/pull/1
-  - MoneyPrinterV2: battle/w1b3-quality-bar-v2 — PR #4 (pending creation)
+  - MoneyPrinterV2: battle/w1b3-quality-bar-v2 — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/4
 - Last verified run: 49/49 unit tests OK; 4/4 Batch 3 Shorts (#7-#10) pass Quality Bar v2 QC + core compliance
 
 ## Quality Bar v2 upgrades shipped

@@ -3,7 +3,7 @@
 
 ## Current state
 - Phase: rendered & verified (awaiting Nathan approve-first review for Shorts #7-#10; 0 public uploads)
-- Branch + PR: battle/w1b3-render — PR #5 (pending URL)
+- Branch + PR: battle/w1b3-render — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/5
 - Last verified run: 51/51 unit tests OK; 4/4 Batch 3 Shorts (#7-#10) PASS QBv2 + ffprobe + loudness + Whisper + 5-gate QC
 
 ## Quality Bar v2 render upgrades shipped

@@ -3,7 +3,7 @@
 
 ## Current state
 - Phase: verifying
-- Branch + PR: battle/b0-audit — (PR URL pending push)
+- Branch + PR: battle/b0-audit — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/1
 - Last verified run: PYTHONPATH=src ./venv/bin/python -m unittest discover -s tests -v (19/19 OK) + local Short dry-run (23.03s 1080x1920 MP4 in 16.50s)
 
 ## Costs (cumulative this battle)

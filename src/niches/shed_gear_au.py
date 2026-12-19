@@ -39,6 +39,9 @@ AFFILIATE_URLS = {
     "shed_gear_au_w1_s01_sockets": "https://www.amazon.com.au/s?k=6+point+metric+socket+set&tag=mp2-shed-22",
     "shed_gear_au_w1_s02_torque_wrenches": "https://www.amazon.com.au/s?k=metric+torque+wrench+set&tag=mp2-shed-22",
     "shed_gear_au_w1_s03_impact_vs_drill": "https://www.amazon.com.au/s?k=18v+impact+driver+drill+combo&tag=mp2-shed-22",
+    "shed_gear_au_w1b2_s04_drill_bits": "https://www.amazon.com.au/s?k=m35+cobalt+drill+bit+set+metric&tag=mp2-shed-22",
+    "shed_gear_au_w1b2_s05_spanners": "https://www.amazon.com.au/s?k=metric+ratcheting+spanner+set&tag=mp2-shed-22",
+    "shed_gear_au_w1b2_s06_multimeter": "https://www.amazon.com.au/s?k=cat+iii+digital+multimeter&tag=mp2-shed-22",
 }
 APPROVED_AFFILIATE_URL_PATTERN = re.compile(
     r"^https://www\.amazon\.com\.au/s\?k=[A-Za-z0-9+._%-]+&tag=mp2-shed-22$"

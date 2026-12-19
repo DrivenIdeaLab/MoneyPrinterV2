@@ -46,9 +46,19 @@ PRONUNCIATION_MAP: tuple[tuple[str, str], ...] = (
     (r"\b3/8\"", "three-eighths-inch"),
     (r"\b1/2\"", "half-inch"),
     (r"\bISO[ -]?6789\b", "ISO sixty-seven eighty-nine"),
+    (r"\b(\d+)\.(\d+)\s?V\b", r"\1 point \2 volts"),
     (r"\b(\d+)\s?V\b", r"\1-volt"),
     (r"\b(\d+)\s?mm\b", r"\1-millimetre"),
     (r"\bNm\b", "Newton-metres"),
+    (r"\bCAT\s+IV\b", "Cat four"),
+    (r"\bCAT\s+III\b", "Cat three"),
+    (r"\bCAT\s+II\b", "Cat two"),
+    (r"\bM35\b", "M-thirty-five"),
+    (r"\bHSS\b", "H-S-S"),
+    (r"\bTiN\b", "titanium nitride"),
+    (r"\bHRC\b", "H-R-C"),
+    (r"\bRPM\b", "R-P-M"),
+    (r"\b(\d+)\s?°", r"\1-degree"),
 )
 
 
@@ -243,3 +253,27 @@ def find_long_silences(media_path: str, min_gap_sec: float = 0.7) -> list[tuple[
     starts = [float(x) for x in re.findall(r"silence_start:\s*(-?[\d.]+)", proc.stderr)]
     ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", proc.stderr)]
     return list(zip(starts, ends))
+
+
+def generate_transition_sfx(
+    duration_sec: float = 0.14,
+    sample_rate: int = TTS_SAMPLE_RATE,
+    style: str = "click",
+) -> np.ndarray:
+    """Synthesize a clean, subtle workshop transition cue (zero external audio files).
+
+    Mixed softly under narration (e.g. -24 dB) so voice remains 100% dominant.
+    """
+    n = max(1, int(round(duration_sec * sample_rate)))
+    t = np.linspace(0.0, duration_sec, n, endpoint=False, dtype=np.float32)
+    if style == "whoosh":
+        # Soft frequency-swept low-mid air whoosh
+        env = np.sin(np.pi * t / duration_sec) ** 2
+        freq = 180.0 + 420.0 * (t / duration_sec)
+        phase = 2.0 * np.pi * np.cumsum(freq) / sample_rate
+        sig = 0.35 * np.sin(phase) * env
+    else:
+        # Crisp damped metallic workshop detent click
+        env = np.exp(-t * 42.0) * (1.0 - np.exp(-t * 600.0))
+        sig = (0.55 * np.sin(2.0 * np.pi * 1150.0 * t) + 0.30 * np.sin(2.0 * np.pi * 2450.0 * t)) * env
+    return sig.astype(np.float32)

@@ -4,7 +4,8 @@ Enforces:
 - Vertical 9:16 (1080x1920), H.264 + AAC MP4, 20-45s target duration
 - Strict YouTube Shorts UI safe zone: x in [60, 900], y in [384, 1440]
 - Three-layer hook (0-3s), pattern interrupts every 2-4s, clean loop bridge
-- Plain-English Amazon Associates AU disclosure & [AMAZON_AU_LINK_PENDING] placeholder
+- Plain-English Amazon Associates AU disclosure & approved Amazon AU link tagged mp2-shed-22
+- Natural Australian neural narration (edge-tts en-AU-WilliamNeural) with word-synced captions
 - Approve-first lock (visibility='private', SHA-256 + ffprobe verification)
 """
 
@@ -32,7 +33,20 @@ BOT_ID = "MP2"
 AFFILIATE_DISCLOSURE = (
     "As an Amazon Associate, we may earn from qualifying purchases at no extra cost."
 )
-AFFILIATE_LINK_PLACEHOLDER = "[AMAZON_AU_LINK_PENDING]"
+AFFILIATE_LINK_PLACEHOLDER = "[AMAZON_AU_LINK_PENDING]"  # legacy; no longer used in live metadata
+AFFILIATE_TRACKING_ID = "mp2-shed-22"
+AFFILIATE_URLS = {
+    "shed_gear_au_w1_s01_sockets": "https://www.amazon.com.au/s?k=6+point+metric+socket+set&tag=mp2-shed-22",
+    "shed_gear_au_w1_s02_torque_wrenches": "https://www.amazon.com.au/s?k=metric+torque+wrench+set&tag=mp2-shed-22",
+    "shed_gear_au_w1_s03_impact_vs_drill": "https://www.amazon.com.au/s?k=18v+impact+driver+drill+combo&tag=mp2-shed-22",
+}
+APPROVED_AFFILIATE_URL_PATTERN = re.compile(
+    r"^https://www\.amazon\.com\.au/s\?k=[A-Za-z0-9+._%-]+&tag=mp2-shed-22$"
+)
+ANY_URL_PATTERN = re.compile(r"https?://\S+", re.IGNORECASE)
+
+MAX_MEAN_VOLUME_DB = -40.0   # anything quieter suggests near-silent audio
+MAX_PEAK_VOLUME_DB = -1.0    # clipping guard
 
 MAX_TITLE_LENGTH = 60
 MIN_DURATION_SEC = 20.0
@@ -117,9 +131,10 @@ class ShortSpec:
         "and use a licensed tradesperson where required by Australian regulations."
     )
     synthetic_voice_note: str = (
-        "Uses synthetic narration (KittenTTS) over original workshop spec graphics; "
-        "does not depict real people or real-world events."
+        "Uses synthetic narration (edge-tts en-AU-WilliamNeural) over original workshop "
+        "spec graphics; does not depict real people or real-world events."
     )
+    affiliate_url: str = ""
     loop_bridge_note: str = ""
     no_watermarks: bool = True
     original_content_confirmed: bool = True
@@ -177,10 +192,11 @@ def build_metadata_prompt(topic: str, script: str) -> str:
         f"- Title: <= {MAX_TITLE_LENGTH} characters, search-friendly, honest payoff.\n"
         "- Description: 2-3 plain lines summarising the takeaway, followed by exact disclosure:\n"
         f"  '{AFFILIATE_DISCLOSURE}'\n"
-        f"- Include placeholder '{AFFILIATE_LINK_PLACEHOLDER}' where product links belong.\n"
+        f"- Include the approved Amazon Australia search link tagged tag={AFFILIATE_TRACKING_ID} "
+        "where product links belong; never invent other affiliate URLs.\n"
         "- Include 3-5 relevant hashtags (e.g. #Shorts #DIYAustralia #WorkshopTools).\n"
         "- Pinned comment: 1 concise call-to-action + exact disclosure + "
-        f"'{AFFILIATE_LINK_PLACEHOLDER}'.\n"
+        f"the approved tag={AFFILIATE_TRACKING_ID} Amazon AU link.\n"
         "- NEVER invent affiliate URLs, fake prices, or fake testing claims."
     )
 
@@ -333,13 +349,71 @@ class SafeZoneCanvas:
         return end_y
 
 
+def _draw_caption_words(
+    canvas: SafeZoneCanvas,
+    words: tuple[str, ...],
+    active_index: int,
+    font: ImageFont.FreeTypeFont,
+    accent: tuple[int, int, int],
+    x_left: int,
+    x_right: int,
+    box_top: int,
+    box_bottom: int,
+) -> None:
+    """Draw a centred phrase caption, highlighting the currently spoken word."""
+    max_w = (x_right - x_left) - 48
+    lines: list[list[tuple[int, str]]] = [[]]
+    widths: list[float] = [[]]  # type: ignore[list-item]
+    widths = [0.0]
+    space_w = canvas.draw.textlength(" ", font=font)
+    for i, word in enumerate(words):
+        w = canvas.draw.textlength(word, font=font)
+        extra = w if not lines[-1] else w + space_w
+        if widths[-1] + extra > max_w and lines[-1]:
+            lines.append([])
+            widths.append(0.0)
+            extra = w
+        lines[-1].append((i, word))
+        widths[-1] += extra
+    line_h = 46
+    total_h = line_h * len(lines)
+    y = box_top + max(8, ((box_bottom - box_top) - total_h) // 2) - 4
+    centre = (x_left + x_right) / 2
+    min_x, max_x = x_right, x_left
+    top_y, bot_y = y, y + 1
+    for line, line_w in zip(lines, widths):
+        x = centre - line_w / 2
+        for i, word in line:
+            colour = accent if i == active_index else (
+                (248, 250, 252) if active_index < 0 or i < active_index else (148, 163, 184)
+            )
+            canvas.draw.text((x, y), word, font=font, fill=colour)
+            tb = canvas.draw.textbbox((x, y), word, font=font)
+            min_x = min(min_x, tb[0])
+            max_x = max(max_x, tb[2])
+            top_y = min(top_y, tb[1])
+            bot_y = max(bot_y, tb[3])
+            x += canvas.draw.textlength(word, font=font) + space_w
+        y += line_h
+    canvas._record_box("caption_words", int(min_x), int(top_y), int(max_x) + 1, int(bot_y) + 1)
+
+
 def render_beat_frame(
     beat: ShortBeat,
     beat_index: int,
     total_beats: int,
     progress_ratio: float,
+    caption_words: Optional[tuple[str, ...]] = None,
+    active_word_index: int = -1,
+    reveal_count: Optional[int] = None,
+    entrance: float = 1.0,
 ) -> tuple[Image.Image, list[BoundingBox]]:
-    """Render one 1080x1920 frame for a beat, returning the image and all safe-zone boxes."""
+    """Render one 1080x1920 frame for a beat, returning the image and all safe-zone boxes.
+
+    caption_words / active_word_index: word-synced phrase caption with the spoken word highlighted.
+    reveal_count: number of body rows/points revealed so far (None = all).
+    entrance: 0..1 beat-entrance progress; content slides up subtly over the first ~0.25s.
+    """
     canvas = SafeZoneCanvas()
     accent = _hex_to_rgb(beat.accent_hex)
     bold_path = _find_font(bold=True)
@@ -347,53 +421,58 @@ def render_beat_frame(
 
     f_badge = ImageFont.truetype(bold_path, 26)
     f_step = ImageFont.truetype(bold_path, 24)
-    f_headline = ImageFont.truetype(bold_path, 58)
+    f_headline = ImageFont.truetype(bold_path, 60)
     f_card_title = ImageFont.truetype(bold_path, 34)
-    f_body = ImageFont.truetype(reg_path, 30)
-    f_stat_val = ImageFont.truetype(bold_path, 48)
-    f_caption = ImageFont.truetype(bold_path, 31)
+    f_body = ImageFont.truetype(reg_path, 31)
+    f_stat_val = ImageFont.truetype(bold_path, 50)
+    f_caption = ImageFont.truetype(bold_path, 40)
 
-    # Main content frame strictly inside safe zone: x=[68..892], y=[392..1432]
     x_left = 72
     x_right = 888
     inner_w = x_right - x_left
 
-    # Top row inside safe zone: Badge pill (left) + Step counter (right)
-    canvas.rounded_rect(
-        "badge_pill", x_left, 396, x_left + 320, 448, radius=12, fill=accent
-    )
-    canvas.text_block(
-        "badge_text", x_left + 18, 405, 290, beat.badge.upper(), f_badge, (11, 18, 32)
-    )
+    # Top row: badge pill + step counter + segmented beat indicator
+    canvas.rounded_rect("badge_pill", x_left, 396, x_left + 320, 448, radius=12, fill=accent)
+    canvas.text_block("badge_text", x_left + 18, 405, 290, beat.badge.upper(), f_badge, (11, 18, 32))
 
     step_label = f"SHED GEAR AU  {beat_index + 1:02d}/{total_beats:02d}"
     canvas.rounded_rect(
         "step_pill", x_right - 290, 396, x_right, 448, radius=12,
         fill=(30, 41, 59), outline=(71, 85, 105), width=2,
     )
-    canvas.text_block(
-        "step_text", x_right - 270, 407, 255, step_label, f_step, (226, 232, 240)
-    )
+    canvas.text_block("step_text", x_right - 270, 407, 255, step_label, f_step, (226, 232, 240))
 
-    # Bold headline (3-6 words)
     headline_end_y = canvas.text_block(
         "headline", x_left, 468, inner_w, beat.headline, f_headline, (248, 250, 252),
         line_spacing=10, max_y=640,
     )
-
-    # Accent divider bar
     bar_y = min(headline_end_y + 18, 650)
-    canvas.rounded_rect(
-        "accent_bar", x_left, bar_y, x_left + 180, bar_y + 10, radius=5, fill=accent
-    )
+    canvas.rounded_rect("accent_bar", x_left, bar_y, x_left + 180, bar_y + 10, radius=5, fill=accent)
+    # Segmented beat markers sit on the accent line's row, right aligned
+    seg_gap = 8
+    seg_w = 34
+    seg_total = total_beats * seg_w + (total_beats - 1) * seg_gap
+    sx = x_right - seg_total
+    for i in range(total_beats):
+        colour = accent if i <= beat_index else (51, 65, 85)
+        canvas.rounded_rect(
+            f"seg_{i}", sx, bar_y - 2, sx + seg_w, bar_y + 12, radius=6, fill=colour
+        )
+        sx += seg_w + seg_gap
 
     body_top = bar_y + 30
-    body_bottom = 1236
+    body_bottom = 1226
+    slide = int(round((1.0 - max(0.0, min(1.0, entrance))) * 26))
+    body_top += slide
+    dim = (71, 85, 105)
+    muted_text = (100, 116, 139)
+
+    def shown(i: int) -> bool:
+        return reveal_count is None or i < reveal_count
 
     if beat.layout == "side_by_side" or (beat.left_title and beat.right_title):
         gap = 20
         col_w = (inner_w - gap) // 2
-        # Left card
         canvas.rounded_rect(
             "left_card", x_left, body_top, x_left + col_w, body_bottom,
             radius=20, fill=(18, 29, 49), outline=accent, width=3,
@@ -406,14 +485,6 @@ def render_beat_frame(
             "left_title", x_left + 26, body_top + 26, col_w - 52,
             beat.left_title, f_card_title, (11, 18, 32), max_y=body_top + 72,
         )
-        cy = body_top + 96
-        for idx, pt in enumerate(beat.left_points):
-            cy = canvas.text_block(
-                f"left_pt_{idx}", x_left + 22, cy, col_w - 44,
-                f"• {pt}", f_body, (226, 232, 240), line_spacing=6, max_y=body_bottom - 16,
-            ) + 18
-
-        # Right card
         rx = x_left + col_w + gap
         canvas.rounded_rect(
             "right_card", rx, body_top, x_right, body_bottom,
@@ -427,104 +498,140 @@ def render_beat_frame(
             "right_title", rx + 26, body_top + 26, col_w - 52,
             beat.right_title, f_card_title, (248, 250, 252), max_y=body_top + 72,
         )
-        cy = body_top + 96
-        for idx, pt in enumerate(beat.right_points):
-            cy = canvas.text_block(
-                f"right_pt_{idx}", rx + 22, cy, col_w - 44,
-                f"• {pt}", f_body, (203, 213, 225), line_spacing=6, max_y=body_bottom - 16,
-            ) + 18
+        rows = max(len(beat.left_points), len(beat.right_points), 1)
+        row_h = (body_bottom - (body_top + 96) - 16) // rows
+        for idx in range(rows):
+            ry = body_top + 96 + idx * row_h
+            rh = row_h - 12
+            active = reveal_count is not None and idx == reveal_count - 1
+            if idx < len(beat.left_points):
+                canvas.rounded_rect(
+                    f"left_row_{idx}", x_left + 14, ry, x_left + col_w - 14, ry + rh,
+                    radius=12, fill=(30, 48, 76) if active else (24, 38, 62),
+                    outline=accent if active else None, width=3,
+                )
+                lines = _wrap_text(canvas.draw, beat.left_points[idx], f_body, col_w - 60)
+                ty = ry + max(8, (rh - (len(lines) * 40)) // 2) - 4
+                canvas.text_block(
+                    f"left_pt_{idx}", x_left + 30, ty, col_w - 60,
+                    beat.left_points[idx], f_body, (241, 245, 249),
+                    line_spacing=6, max_y=ry + rh - 4,
+                )
+            if idx < len(beat.right_points):
+                canvas.rounded_rect(
+                    f"right_row_{idx}", rx + 14, ry, x_right - 14, ry + rh,
+                    radius=12, fill=(30, 48, 76) if active else (24, 38, 62),
+                    outline=accent if active else None, width=3,
+                )
+                lines = _wrap_text(canvas.draw, beat.right_points[idx], f_body, col_w - 60)
+                ty = ry + max(8, (rh - (len(lines) * 40)) // 2) - 4
+                canvas.text_block(
+                    f"right_pt_{idx}", rx + 30, ty, col_w - 60,
+                    beat.right_points[idx], f_body, (226, 232, 240),
+                    line_spacing=6, max_y=ry + rh - 4,
+                )
 
     elif beat.layout == "stat_grid" and beat.stats:
         rows = len(beat.stats)
         gap = 18
-        card_h = min(176, (body_bottom - body_top - gap * (rows - 1)) // max(1, rows))
+        card_h = (body_bottom - body_top - gap * (rows - 1)) // max(1, rows)
         for idx, (label, val, sub) in enumerate(beat.stats):
             y1 = body_top + idx * (card_h + gap)
             y2 = y1 + card_h
+            active = reveal_count is not None and idx == reveal_count - 1
             canvas.rounded_rect(
                 f"stat_card_{idx}", x_left, y1, x_right, y2,
-                radius=18, fill=(18, 29, 49), outline=accent if idx == 0 else (71, 85, 105), width=3,
+                radius=18, fill=(24, 38, 62) if active else (18, 29, 49),
+                outline=accent if (active or (reveal_count is None and idx == 0)) else (71, 85, 105),
+                width=4 if active else 3,
+            )
+            canvas.rounded_rect(
+                f"stat_stripe_{idx}", x_left, y1 + 18, x_left + 10, y2 - 18,
+                radius=5, fill=accent,
+            )
+            mid = (y1 + y2) // 2
+            canvas.text_block(
+                f"stat_label_{idx}", x_left + 34, mid - 62, 380,
+                label.upper(), f_badge, accent, max_y=mid - 20,
             )
             canvas.text_block(
-                f"stat_label_{idx}", x_left + 26, y1 + 16, 360,
-                label.upper(), f_badge, accent, max_y=y1 + 56,
+                f"stat_val_{idx}", x_left + 34, mid - 18, 390,
+                val, f_stat_val, (248, 250, 252), max_y=y2 - 10,
             )
             canvas.text_block(
-                f"stat_val_{idx}", x_left + 26, y1 + 56, 390,
-                val, f_stat_val, (248, 250, 252), max_y=y2 - 14,
-            )
-            canvas.text_block(
-                f"stat_sub_{idx}", x_left + 430, y1 + 36, inner_w - 454,
-                sub, f_body, (203, 213, 225), line_spacing=6, max_y=y2 - 14,
+                f"stat_sub_{idx}", x_left + 440, mid - 36, inner_w - 464,
+                sub, f_body, (203, 213, 225), line_spacing=6, max_y=y2 - 10,
             )
 
     elif beat.layout == "checklist" and beat.checklist:
         rows = len(beat.checklist)
         gap = 16
-        card_h = min(150, (body_bottom - body_top - gap * (rows - 1)) // max(1, rows))
+        card_h = (body_bottom - body_top - gap * (rows - 1)) // max(1, rows)
         for idx, (tag, line) in enumerate(beat.checklist):
             y1 = body_top + idx * (card_h + gap)
             y2 = y1 + card_h
+            active = reveal_count is not None and idx == reveal_count - 1
             canvas.rounded_rect(
                 f"check_card_{idx}", x_left, y1, x_right, y2,
-                radius=16, fill=(18, 29, 49), outline=(71, 85, 105), width=2,
+                radius=16, fill=(24, 38, 62) if active else (18, 29, 49),
+                outline=accent if active else (71, 85, 105), width=4 if active else 2,
             )
             canvas.rounded_rect(
-                f"check_tag_{idx}", x_left + 16, y1 + 22, x_left + 166, y1 + 78,
+                f"check_tag_{idx}", x_left + 16, (y1 + y2) // 2 - 30, x_left + 176, (y1 + y2) // 2 + 30,
                 radius=10, fill=accent,
             )
             canvas.text_block(
-                f"check_tag_txt_{idx}", x_left + 26, y1 + 32, 132,
-                tag.upper(), f_badge, (11, 18, 32), max_y=y1 + 76,
+                f"check_tag_txt_{idx}", x_left + 28, (y1 + y2) // 2 - 18, 140,
+                tag.upper(), f_badge, (11, 18, 32), max_y=(y1 + y2) // 2 + 28,
             )
             canvas.text_block(
-                f"check_line_{idx}", x_left + 188, y1 + 24, inner_w - 208,
-                line, f_body, (241, 245, 249), line_spacing=6, max_y=y2 - 12,
+                f"check_line_{idx}", x_left + 198, (y1 + y2) // 2 - 36, inner_w - 220,
+                line, f_body, (241, 245, 249), line_spacing=6, max_y=y2 - 10,
             )
     else:
-        # hook_hero fallback / default high-contrast hero card
         canvas.rounded_rect(
             "hero_card", x_left, body_top, x_right, body_bottom,
             radius=22, fill=(18, 29, 49), outline=accent, width=4,
         )
-        cy = body_top + 34
+        items: list[tuple[str, str, str]] = []
         if beat.stats:
-            for idx, (label, val, sub) in enumerate(beat.stats):
-                cy = canvas.text_block(
-                    f"hero_stat_lbl_{idx}", x_left + 32, cy, inner_w - 64,
-                    f"{label.upper()} — {val}", f_card_title, accent, max_y=body_bottom - 40,
-                ) + 8
-                cy = canvas.text_block(
-                    f"hero_stat_sub_{idx}", x_left + 32, cy, inner_w - 64,
-                    sub, f_body, (226, 232, 240), max_y=body_bottom - 20,
-                ) + 26
+            items = [(a, b, c) for a, b, c in beat.stats]
         elif beat.checklist:
-            for idx, (tag, line) in enumerate(beat.checklist):
-                cy = canvas.text_block(
-                    f"hero_chk_{idx}", x_left + 32, cy, inner_w - 64,
-                    f"[{tag.upper()}] {line}", f_body, (241, 245, 249), max_y=body_bottom - 20,
-                ) + 24
+            items = [(t, "", l) for t, l in beat.checklist]
+        rows = max(1, len(items))
+        row_h = (body_bottom - body_top - 40) // rows
+        for idx, (label, val, sub) in enumerate(items):
+            y1 = body_top + 20 + idx * row_h
+            active = reveal_count is not None and idx == reveal_count - 1
+            head = f"{label.upper()}  —  {val}" if val else label.upper()
+            canvas.text_block(
+                f"hero_lbl_{idx}", x_left + 36, y1 + row_h // 2 - 64, inner_w - 72,
+                head, f_card_title, accent, max_y=y1 + row_h,
+            )
+            canvas.text_block(
+                f"hero_sub_{idx}", x_left + 36, y1 + row_h // 2 - 10, inner_w - 72,
+                sub, ImageFont.truetype(reg_path, 34), (226, 232, 240), max_y=y1 + row_h,
+            )
+            if idx < rows - 1:
+                canvas.rounded_rect(
+                    f"hero_div_{idx}", x_left + 36, y1 + row_h - 6, x_right - 36, y1 + row_h - 3,
+                    radius=1, fill=(51, 65, 85),
+                )
 
-    # Caption box cleanly inside lower safe zone: y=[1256..1396]
+    # Word-synced caption box inside lower safe zone
     canvas.rounded_rect(
-        "caption_box", x_left, 1256, x_right, 1396,
+        "caption_box", x_left, 1246, x_right, 1396,
         radius=16, fill=(15, 23, 42), outline=accent, width=3,
     )
-    canvas.text_block(
-        "caption_text", x_left + 24, 1272, inner_w - 48,
-        beat.caption, f_caption, (255, 255, 255), line_spacing=8, max_y=1388,
+    words = caption_words if caption_words else tuple(beat.caption.split())
+    _draw_caption_words(
+        canvas, tuple(words), active_word_index if caption_words else -1,
+        f_caption, accent, x_left, x_right, 1246, 1396,
     )
 
-    # Progress bar inside safe zone: y=[1412..1428]
-    canvas.rounded_rect(
-        "progress_track", x_left, 1412, x_right, 1428,
-        radius=8, fill=(30, 41, 59),
-    )
+    canvas.rounded_rect("progress_track", x_left, 1412, x_right, 1428, radius=8, fill=(30, 41, 59))
     fill_w = max(24, int(inner_w * max(0.05, min(1.0, progress_ratio))))
-    canvas.rounded_rect(
-        "progress_fill", x_left, 1412, x_left + fill_w, 1428,
-        radius=8, fill=accent,
-    )
+    canvas.rounded_rect("progress_fill", x_left, 1412, x_left + fill_w, 1428, radius=8, fill=accent)
 
     return canvas.image, canvas.boxes
 
@@ -565,108 +672,241 @@ def detect_leading_silence_sec(wav_path: str, threshold: float = 0.015) -> float
     return float(active[0] / sr)
 
 
+CAPTION_MAX_WORDS = 6
+CAPTION_MAX_CHARS = 34
+BEAT_ENTRANCE_SEC = 0.25
+BEAT_CROSSFADE_SEC = 0.12
+
+
+@dataclass(frozen=True)
+class CaptionCue:
+    start: float
+    end: float
+    words: tuple[str, ...]
+    word_starts: tuple[float, ...]
+    beat_index: int
+
+
+def build_caption_cues(
+    words: list[Any],
+    beat_index: int,
+    beat_start: float,
+    beat_end: float,
+) -> list[CaptionCue]:
+    """Group timed narration words into short phrases (max 6 words / 34 chars)."""
+    if not words:
+        return []
+    groups: list[list[Any]] = []
+    current: list[Any] = []
+    for w in words:
+        candidate = current + [w]
+        chars = sum(len(x.text) for x in candidate) + len(candidate) - 1
+        if current and (len(candidate) > CAPTION_MAX_WORDS or chars > CAPTION_MAX_CHARS):
+            groups.append(current)
+            current = [w]
+        else:
+            current = candidate
+        if w.text.rstrip()[-1:] in {",", ".", ";", ":", "?", "!"} and len(current) >= 3:
+            groups.append(current)
+            current = []
+    if current:
+        if groups and len(current) == 1:
+            groups[-1].extend(current)
+        else:
+            groups.append(current)
+
+    cues: list[CaptionCue] = []
+    for gi, group in enumerate(groups):
+        start = beat_start if gi == 0 else group[0].start
+        end = groups[gi + 1][0].start if gi + 1 < len(groups) else beat_end
+        cues.append(
+            CaptionCue(
+                start=start,
+                end=max(end, start + 0.05),
+                words=tuple(x.text for x in group),
+                word_starts=tuple(x.start for x in group),
+                beat_index=beat_index,
+            )
+        )
+    return cues
+
+
 def render_short_video(
     spec: ShortSpec,
     output_mp4: str,
-    voice: str = "Jasper",
-    tts_model: Any = None,
+    voice: Optional[str] = None,
+    rate: Optional[str] = None,
+    fps: int = VIDEO_FPS,
 ) -> dict[str, Any]:
-    """Synthesize beat-synced audio with KittenTTS and render 1080x1920 H.264/AAC MP4."""
+    """Narrate with edge-tts AU neural voice, master loudness, and render word-synced 1080x1920 H.264/AAC."""
     import soundfile as sf
-    from kittentts import KittenTTS as KittenModel
 
-    model = tts_model or KittenModel("KittenML/kitten-tts-mini-0.8")
-    sample_rate = 24000
-    inter_beat_gap = np.zeros(int(sample_rate * 0.10), dtype=np.float32)
+    from niches import shed_gear_voice as voice_mod
 
+    voice = voice or voice_mod.TTS_VOICE
+    rate = rate or voice_mod.TTS_RATE
+    sr = voice_mod.TTS_SAMPLE_RATE
     os.makedirs(os.path.dirname(os.path.abspath(output_mp4)), exist_ok=True)
 
-    beat_audios: list[np.ndarray] = []
-    beat_durations: list[float] = []
     all_boxes: list[BoundingBox] = []
+    beat_bounds: list[tuple[float, float]] = []
+    cues: list[CaptionCue] = []
+    word_log: list[dict[str, Any]] = []
 
     with tempfile.TemporaryDirectory(prefix=f"mp2_{spec.slug}_") as tmpdir:
+        pieces: list[np.ndarray] = []
+        cursor = 0.0
+        gap = np.zeros(int(sr * voice_mod.INTER_BEAT_GAP_SEC), dtype=np.float32)
+        pending: list[tuple[int, list[Any], float]] = []
         for idx, beat in enumerate(spec.beats):
-            raw = model.generate(beat.narration, voice=voice)
-            trimmed = trim_silence(
-                raw,
-                sample_rate=sample_rate,
-                lead_pad_ms=10 if idx == 0 else 20,
-                trail_pad_ms=40,
-            )
+            audio = voice_mod.synthesize_beat(beat.narration, tmpdir, f"beat_{idx:02d}", voice, rate)
+            if idx == 0 and voice_mod.LEAD_PAD_SEC < 0.012:
+                pass
+            beat_start = cursor
+            dur = len(audio.samples) / sr
+            shifted = [
+                voice_mod.WordTiming(w.text, w.start + beat_start, w.end + beat_start) for w in audio.words
+            ]
+            pieces.append(audio.samples)
+            cursor += dur
             if idx < len(spec.beats) - 1:
-                segment = np.concatenate([trimmed, inter_beat_gap])
+                pieces.append(gap)
+                cursor += len(gap) / sr
             else:
-                segment = trimmed
-            beat_audios.append(segment)
-            beat_durations.append(float(len(segment) / sample_rate))
+                tail = np.zeros(int(sr * 0.12), dtype=np.float32)
+                pieces.append(tail)
+                cursor += len(tail) / sr
+            pending.append((idx, shifted, beat_start))
+            beat_bounds.append((beat_start, cursor))
 
-        full_audio = np.concatenate(beat_audios)
-        peak = float(np.max(np.abs(full_audio))) if full_audio.size else 1.0
-        if peak > 0:
-            full_audio = full_audio * (0.84 / peak)  # ~ -1.5 dBFS clean headroom
+        for idx, shifted, beat_start in pending:
+            cues.extend(build_caption_cues(shifted, idx, beat_start, beat_bounds[idx][1]))
+            word_log.extend(
+                {"beat": idx, "word": w.text, "start": round(w.start, 3), "end": round(w.end, 3)}
+                for w in shifted
+            )
 
-        wav_path = os.path.join(tmpdir, f"{spec.slug}.wav")
-        sf.write(wav_path, full_audio, sample_rate, subtype="PCM_16")
-        leading_silence_sec = detect_leading_silence_sec(wav_path)
+        raw_wav = os.path.join(tmpdir, "narration_raw.wav")
+        norm_wav = os.path.join(tmpdir, "narration_norm.wav")
+        sf.write(raw_wav, np.concatenate(pieces), sr, subtype="FLOAT")
+        voice_mod.loudness_normalize(raw_wav, norm_wav)
+        total_dur = cursor
 
-        # Render 2 visual keyframes per beat (mid-beat progress update) for crisp visual motion
-        concat_lines: list[str] = []
-        total_dur = sum(beat_durations)
-        elapsed = 0.0
+        n_frames = int(round(total_dur * fps))
+        frames_dir = os.path.join(tmpdir, "frames")
+        os.makedirs(frames_dir, exist_ok=True)
         total_beats = len(spec.beats)
+        cache: dict[tuple, Image.Image] = {}
 
-        for idx, (beat, dur) in enumerate(zip(spec.beats, beat_durations)):
-            sub_steps = 2
-            sub_dur = dur / sub_steps
-            for s in range(sub_steps):
-                ratio = (elapsed + sub_dur * (s + 0.5)) / max(0.01, total_dur)
-                img, boxes = render_beat_frame(beat, idx, total_beats, ratio)
-                if s == 0:
-                    all_boxes.extend(boxes)
-                frame_path = os.path.join(tmpdir, f"beat_{idx:02d}_{s}.png")
-                img.save(frame_path, "PNG")
-                concat_lines.append(f"file '{frame_path}'")
-                concat_lines.append(f"duration {sub_dur:.4f}")
-            elapsed += dur
+        def beat_at(t: float) -> int:
+            for i, (s, e) in enumerate(beat_bounds):
+                if s <= t < e:
+                    return i
+            return total_beats - 1
 
-        # Repeat final frame per ffmpeg concat demuxer requirement
-        last_frame = os.path.join(tmpdir, f"beat_{total_beats - 1:02d}_1.png")
-        concat_lines.append(f"file '{last_frame}'")
-        concat_txt = os.path.join(tmpdir, "frames.txt")
-        with open(concat_txt, "w", encoding="utf-8") as f:
-            f.write("\n".join(concat_lines) + "\n")
+        def cue_at(t: float) -> Optional[CaptionCue]:
+            for c in cues:
+                if c.start <= t < c.end:
+                    return c
+            return cues[-1] if cues else None
+
+        def frame_for(t: float) -> Image.Image:
+            bi = beat_at(t)
+            b_start, b_end = beat_bounds[bi]
+            cue = cue_at(t)
+            active = -1
+            if cue is not None:
+                for wi, ws in enumerate(cue.word_starts):
+                    if t >= ws - 0.04:
+                        active = wi
+            beat_words = [w for w in word_log if w["beat"] == bi]
+            reveal = sum(1 for w in beat_words if w["start"] <= t) 
+            n_rows = _row_count(spec.beats[bi])
+            reveal_count = None
+            if n_rows > 0 and beat_words:
+                frac = reveal / max(1, len(beat_words))
+                reveal_count = max(1, min(n_rows, int(frac * n_rows + 0.999)))
+            entrance_step = int(min(1.0, max(0.0, (t - b_start) / BEAT_ENTRANCE_SEC)) * 5)
+            progress_step = int((t / max(0.01, total_dur)) * 240)
+            key = (
+                bi,
+                cue.words if cue else None,
+                active,
+                reveal_count,
+                entrance_step,
+                progress_step,
+            )
+            img = cache.get(key)
+            if img is None:
+                img, boxes = render_beat_frame(
+                    spec.beats[bi],
+                    bi,
+                    total_beats,
+                    progress_step / 240,
+                    caption_words=cue.words if cue else None,
+                    active_word_index=active,
+                    reveal_count=reveal_count,
+                    entrance=entrance_step / 5,
+                )
+                all_boxes.extend(boxes)
+                cache[key] = img
+            # Short crossfade from the previous beat's last state
+            if bi > 0 and (t - b_start) < BEAT_CROSSFADE_SEC:
+                prev = frame_for_prev(bi - 1, b_start)
+                alpha = (t - b_start) / BEAT_CROSSFADE_SEC
+                return Image.blend(prev, img, max(0.0, min(1.0, alpha)))
+            return img
+
+        prev_cache: dict[int, Image.Image] = {}
+
+        def frame_for_prev(prev_idx: int, boundary: float) -> Image.Image:
+            if prev_idx not in prev_cache:
+                prev_cache[prev_idx] = frame_for(max(0.0, boundary - 1.0 / fps)).copy()
+            return prev_cache[prev_idx]
+
+        for fi in range(n_frames):
+            t = fi / fps
+            frame_for(t).save(os.path.join(frames_dir, f"f_{fi:05d}.png"), "PNG")
 
         cmd = [
-            "ffmpeg",
-            "-y",
-            "-f", "concat",
-            "-safe", "0",
-            "-i", concat_txt,
-            "-i", wav_path,
-            "-c:v", "libx264",
-            "-preset", "medium",
-            "-crf", "20",
-            "-pix_fmt", "yuv420p",
-            "-r", str(VIDEO_FPS),
+            "ffmpeg", "-y", "-v", "error",
+            "-framerate", str(fps),
+            "-i", os.path.join(frames_dir, "f_%05d.png"),
+            "-i", norm_wav,
+            "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+            "-pix_fmt", "yuv420p", "-r", str(fps),
             "-vf", f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}",
-            "-c:a", "aac",
-            "-b:a", "192k",
-            "-ar", "44100",
-            "-ac", "2",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart",
             "-shortest",
             output_mp4,
         ]
         subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+    leading = voice_mod.detect_audio_start_sec(output_mp4)
     return {
         "output_mp4": output_mp4,
-        "beat_durations": beat_durations,
-        "total_audio_duration": sum(beat_durations),
-        "leading_silence_sec": leading_silence_sec,
+        "voice_engine": voice_mod.TTS_ENGINE,
+        "voice": voice,
+        "rate": rate,
+        "beat_bounds": beat_bounds,
+        "caption_cues": len(cues),
+        "word_timings": word_log,
+        "leading_silence_sec": leading,
+        "loudness": voice_mod.measure_loudness(output_mp4),
+        "long_silences": voice_mod.find_long_silences(output_mp4),
         "rendered_boxes": all_boxes,
     }
+
+
+def _row_count(beat: ShortBeat) -> int:
+    if beat.layout == "side_by_side" or (beat.left_title and beat.right_title):
+        return max(len(beat.left_points), len(beat.right_points))
+    if beat.layout == "stat_grid" and beat.stats:
+        return len(beat.stats)
+    if beat.layout == "checklist" and beat.checklist:
+        return len(beat.checklist)
+    return max(len(beat.stats), len(beat.checklist))
 
 
 def compute_sha256(file_path: str) -> str:
@@ -712,6 +952,7 @@ def validate_short_package(
     leading_silence_sec: float = 0.02,
     rendered_boxes: Optional[Iterable[BoundingBox]] = None,
     sha256_override: Optional[str] = None,
+    loudness: Optional[dict[str, float]] = None,
 ) -> ComplianceReport:
     """Run all 5 YouTube Shorts Pre-Upload Compliance & Approval Gate checks."""
     probe = ffprobe_data
@@ -738,6 +979,18 @@ def validate_short_package(
         tech_issues.append(f"Leading silence {leading_silence_sec:.3f}s > {MAX_LEADING_SILENCE_SEC}s")
     if not spec.no_watermarks:
         tech_issues.append("Third-party watermark flag failed")
+    loud_note = ""
+    if loudness is not None:
+        mean_db = float(loudness.get("mean_volume_db", float("nan")))
+        max_db = float(loudness.get("max_volume_db", float("nan")))
+        lufs = float(loudness.get("integrated_lufs", float("nan")))
+        if not (mean_db > MAX_MEAN_VOLUME_DB):
+            tech_issues.append(f"Audio too quiet (mean_volume {mean_db:.1f} dB)")
+        if not (max_db <= MAX_PEAK_VOLUME_DB):
+            tech_issues.append(f"Audio clipping risk (max_volume {max_db:.1f} dB)")
+        if not (abs(lufs - (-14.0)) <= 1.5):
+            tech_issues.append(f"Integrated loudness {lufs:.1f} LUFS off -14 LUFS target")
+        loud_note = f", mean {mean_db:.1f} dB / max {max_db:.1f} dB / {lufs:.1f} LUFS"
     if rendered_boxes is not None:
         bad_boxes = [b.label for b in rendered_boxes if not b.is_within_safe_zone()]
         if bad_boxes:
@@ -747,7 +1000,7 @@ def validate_short_package(
         gate="Technical",
         status="PASS" if not tech_issues else "FAIL",
         notes=(
-            f"1080x1920 H.264/AAC, {dur:.2f}s, first audio {leading_silence_sec:.3f}s, "
+            f"1080x1920 H.264/AAC, {dur:.2f}s, first audio {leading_silence_sec:.3f}s{loud_note}, "
             "zero watermarks, all overlays within safe zone x=[60,900] y=[384,1440]"
             if not tech_issues
             else "; ".join(tech_issues)
@@ -788,16 +1041,26 @@ def validate_short_package(
         disc_issues.append("Description missing exact Amazon Associates AU disclosure")
     if AFFILIATE_DISCLOSURE not in spec.pinned_comment:
         disc_issues.append("Pinned comment missing exact Amazon Associates AU disclosure")
-    if AFFILIATE_LINK_PLACEHOLDER not in spec.description:
-        disc_issues.append(f"Description missing {AFFILIATE_LINK_PLACEHOLDER}")
-    if AFFILIATE_LINK_PLACEHOLDER not in spec.pinned_comment:
-        disc_issues.append(f"Pinned comment missing {AFFILIATE_LINK_PLACEHOLDER}")
+    if spec.safety_disclaimer.strip() and spec.safety_disclaimer not in spec.description:
+        disc_issues.append("Description missing workshop safety disclaimer")
+    expected_url = spec.affiliate_url or AFFILIATE_URLS.get(spec.slug, "")
+    if not expected_url or not APPROVED_AFFILIATE_URL_PATTERN.match(expected_url):
+        disc_issues.append(f"Missing approved Amazon AU link tagged {AFFILIATE_TRACKING_ID}")
+    if expected_url and expected_url not in spec.description:
+        disc_issues.append(f"Description missing approved link {expected_url}")
+    if expected_url and expected_url not in spec.pinned_comment:
+        disc_issues.append(f"Pinned comment missing approved link {expected_url}")
 
     combined_text = f"{spec.title}\n{spec.description}\n{spec.pinned_comment}\n{spec.full_script}"
-    for pattern in FORBIDDEN_AFFILIATE_URL_PATTERNS:
-        if pattern.search(combined_text):
-            disc_issues.append("Contains fabricated/premature affiliate URL before tracking ID approval")
+    if AFFILIATE_LINK_PLACEHOLDER in combined_text:
+        disc_issues.append(f"Stale placeholder {AFFILIATE_LINK_PLACEHOLDER} still present")
+    for url in ANY_URL_PATTERN.findall(combined_text):
+        cleaned = url.rstrip(").,;:")
+        if not APPROVED_AFFILIATE_URL_PATTERN.match(cleaned):
+            disc_issues.append(f"Unapproved or fabricated URL: {cleaned}")
             break
+    if re.search(r"amzn\.to", combined_text, re.IGNORECASE):
+        disc_issues.append("Contains shortened amzn.to affiliate URL")
     if PRICE_CLAIM_PATTERN.search(combined_text):
         disc_issues.append("Contains unverified price claim ($)")
 
@@ -805,8 +1068,9 @@ def validate_short_package(
         gate="Disclosures",
         status="PASS" if not disc_issues else "FAIL",
         notes=(
-            f"Exact Amazon Associates AU disclosure + {AFFILIATE_LINK_PLACEHOLDER} in "
-            "description and pinned comment; no fabricated URLs/prices/hands-on claims"
+            f"Exact Amazon Associates AU disclosure in description and pinned comment; "
+            f"approved Amazon AU link tagged {AFFILIATE_TRACKING_ID} in both; safety disclaimer present; "
+            "no fabricated URLs/prices/hands-on claims"
             if not disc_issues
             else "; ".join(disc_issues)
         ),

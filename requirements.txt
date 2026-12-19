@@ -18,3 +18,4 @@ faster-whisper
 srt_equalizer
 undetected_chromedriver
 platformdirs
+edge-tts>=7.0.0

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render Week 1 Shed Gear AU (@ShedGearAU) Shorts locally at $0 external spend.
 
+Voice: edge-tts en-AU-WilliamNeural (+8%), loudnorm -14 LUFS / -1.5 dBTP.
 APPROVE-FIRST GATE: Does NOT upload anything to YouTube.
 """
 
@@ -16,37 +17,31 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / "src"))
 
 from faster_whisper import WhisperModel
-from kittentts import KittenTTS as KittenModel
 
 from niches.shed_gear_au import (
     AFFILIATE_DISCLOSURE,
-    AFFILIATE_LINK_PLACEHOLDER,
+    AFFILIATE_TRACKING_ID,
     CHANNEL_HANDLE,
     CHANNEL_NAME,
     CHANNEL_URL,
     compute_sha256,
-    draft_hooks_with_ollama,
     format_compliance_table,
     probe_video,
     render_short_video,
     validate_short_package,
 )
+from niches.shed_gear_voice import TTS_ENGINE, TTS_RATE, TTS_VOICE
 from niches.shed_gear_w1_catalog import WEEK1_SHORTS
 
 
-def extract_keyframes(mp4_path: Path, out_dir: Path, slug: str) -> list[str]:
+def extract_keyframes(mp4_path: Path, out_dir: Path, slug: str, duration: float) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     saved: list[str] = []
-    for tag, ts in (("t005", "0.5"), ("t120", "12.0")):
+    for tag, ts in (("t005", 0.05), ("t30", duration * 0.3), ("t60", duration * 0.6), ("tend", duration - 0.8)):
         out_png = out_dir / f"{slug}_{tag}.png"
         subprocess.run(
-            [
-                "ffmpeg", "-y", "-ss", ts, "-i", str(mp4_path),
-                "-frames:v", "1", str(out_png),
-            ],
+            ["ffmpeg", "-y", "-v", "error", "-ss", f"{ts:.2f}", "-i", str(mp4_path), "-frames:v", "1", str(out_png)],
             check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
         )
         saved.append(str(out_png))
     return saved
@@ -54,14 +49,11 @@ def extract_keyframes(mp4_path: Path, out_dir: Path, slug: str) -> list[str]:
 
 def main() -> int:
     out_dir = ROOT_DIR / ".mp" / "w1"
-    kf_dir = out_dir / "keyframes"
+    kf_dir = out_dir / "keyframes_v2"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Loading KittenTTS model once...")
-    tts_model = KittenModel("KittenML/kitten-tts-mini-0.8")
-
-    print("Loading faster-whisper tiny.en model for STT verification...")
-    whisper_model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
+    print("Loading faster-whisper base model for transcript verification...")
+    whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
 
     results: list[dict] = []
     bt = chr(96)
@@ -69,24 +61,9 @@ def main() -> int:
 
     for idx, spec in enumerate(WEEK1_SHORTS, start=1):
         print(f"\n=== Rendering Short {idx}/3: {spec.slug} ===")
-        t0 = time.time()
-
-        ollama_hooks = draft_hooks_with_ollama(
-            spec.topic,
-            [b.caption for b in spec.beats[:3]],
-            model_name="llama3.1:8b",
-        )
-        t_llm = time.time() - t0
-        print(f"  Ollama hook brainstorm ({t_llm:.1f}s) complete.")
-
         t_render_start = time.time()
         mp4_path = out_dir / f"{spec.slug}.mp4"
-        render_info = render_short_video(
-            spec=spec,
-            output_mp4=str(mp4_path),
-            voice="Jasper",
-            tts_model=tts_model,
-        )
+        info = render_short_video(spec=spec, output_mp4=str(mp4_path))
         render_sec = time.time() - t_render_start
 
         probe = probe_video(str(mp4_path))
@@ -95,23 +72,30 @@ def main() -> int:
             spec=spec,
             video_path=str(mp4_path),
             ffprobe_data=probe,
-            leading_silence_sec=render_info["leading_silence_sec"],
-            rendered_boxes=render_info["rendered_boxes"],
+            leading_silence_sec=info["leading_silence_sec"],
+            rendered_boxes=info["rendered_boxes"],
             sha256_override=sha,
+            loudness=info["loudness"],
         )
-        keyframes = extract_keyframes(mp4_path, kf_dir, spec.slug)
+        keyframes = extract_keyframes(mp4_path, kf_dir, spec.slug, probe["duration"])
 
-        segments, _ = whisper_model.transcribe(str(mp4_path), beam_size=1)
+        segments, _ = whisper_model.transcribe(str(mp4_path), beam_size=5)
         transcript = " ".join(seg.text.strip() for seg in segments).strip()
+        loud = info["loudness"]
 
         print(
             f"  MP4: {mp4_path} | {probe['width']}x{probe['height']} "
-            f"{probe['video_codec']}/{probe['audio_codec']} | {probe['duration']:.2f}s | "
-            f"first_audio={render_info['leading_silence_sec']:.3f}s | render={render_sec:.2f}s"
+            f"{probe['video_codec']}/{probe['audio_codec']} {probe['audio_sample_rate']}Hz | "
+            f"{probe['duration']:.2f}s | audio_start={info['leading_silence_sec']:.3f}s | render={render_sec:.1f}s"
+        )
+        print(
+            f"  Voice: {info['voice_engine']} {info['voice']} {info['rate']} | "
+            f"mean {loud['mean_volume_db']} dB | max {loud['max_volume_db']} dB | "
+            f"{loud['integrated_lufs']} LUFS | TP {loud['true_peak_dbfs']} dBFS | long silences: {info['long_silences']}"
         )
         print(f"  SHA-256: {sha}")
-        print(f"  Compliance passed: {report.passed}")
-        print(f"  Whisper transcript preview: {transcript[:120]}...")
+        print(f"  Caption cues: {info['caption_cues']} | Compliance passed: {report.passed}")
+        print(f"  Whisper transcript: {transcript}")
 
         if not report.passed:
             print("  COMPLIANCE FAILURE:")
@@ -122,14 +106,15 @@ def main() -> int:
             {
                 "index": idx,
                 "slug": spec.slug,
-                "topic": spec.topic,
                 "mp4_path": str(mp4_path),
                 "sha256": sha,
                 "ffprobe": probe,
-                "leading_silence_sec": render_info["leading_silence_sec"],
+                "leading_silence_sec": info["leading_silence_sec"],
+                "loudness": loud,
+                "long_silences": info["long_silences"],
+                "voice": f"{info['voice_engine']} {info['voice']} rate {info['rate']}",
+                "caption_cues": info["caption_cues"],
                 "render_wall_sec": round(render_sec, 2),
-                "ollama_wall_sec": round(t_llm, 2),
-                "ollama_hook_variants": ollama_hooks,
                 "whisper_transcript": transcript,
                 "keyframes": keyframes,
                 "title": spec.title,
@@ -138,6 +123,7 @@ def main() -> int:
                 "hashtags": list(spec.hashtags),
                 "visibility": spec.visibility,
                 "pinned_comment": spec.pinned_comment,
+                "affiliate_url": spec.affiliate_url,
                 "full_script": spec.full_script,
                 "loop_bridge_note": spec.loop_bridge_note,
                 "compliance_passed": report.passed,
@@ -145,42 +131,45 @@ def main() -> int:
             }
         )
 
-    manifest_path = out_dir / "w1_manifest.json"
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
+    manifest_path = out_dir / "w1_manifest_v2.json"
+    manifest_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
 
-    packet_lines = [
-        f"# Week 1 Approval Packet — Shed Gear AU ({bt}@ShedGearAU{bt})",
+    packet = [
+        f"# Week 1 Approval Packet (v2 re-render) — Shed Gear AU ({bt}@ShedGearAU{bt})",
         "",
         f"- **Bot:** MP2 ({bt}DrivenIdeaLab/MoneyPrinterV2{bt})",
         f"- **Channel:** {CHANNEL_NAME} ({CHANNEL_HANDLE} — {CHANNEL_URL})",
-        f"- **Status:** APPROVE-FIRST LOCKED ({bt}visibility: private{bt} — ZERO public uploads performed)",
+        f"- **Status:** APPROVE-FIRST LOCKED ({bt}visibility: private{bt} — ZERO public uploads). v1 hashes superseded after Nathan's 5/10 hold (voice feedback).",
         "- **Outreach:** OFF (zero emails/outreach sent)",
-        f"- **External Spend:** $0.00 AUD (100% local Ollama {bt}llama3.1:8b{bt} + KittenTTS + Pillow/FFmpeg + {bt}faster-whisper{bt})",
-        f"- **Affiliate Placeholder:** {bt}{AFFILIATE_LINK_PLACEHOLDER}{bt} (pending Nathan's Amazon Associates AU tracking ID)",
+        f"- **External Spend:** $0.00 AUD (free {bt}{TTS_ENGINE}{bt} neural TTS + Pillow/FFmpeg + {bt}faster-whisper{bt})",
+        f"- **Voice:** {bt}{TTS_ENGINE}{bt} — {bt}{TTS_VOICE}{bt} (Australian neural), rate {bt}{TTS_RATE}{bt}; two-pass {bt}loudnorm{bt} target -14 LUFS / -1.5 dBTP",
+        f"- **Amazon Associates AU tracking ID:** {bt}{AFFILIATE_TRACKING_ID}{bt} (live tagged Amazon AU search links)",
         f"- **Mandatory Disclosure:** {bt}{AFFILIATE_DISCLOSURE}{bt}",
         "",
         "---",
         "",
     ]
-
     for item in results:
         p = item["ffprobe"]
-        tags_str = " ".join(item["hashtags"])
-        packet_lines.extend(
+        loud = item["loudness"]
+        packet.extend(
             [
                 f"## Short {item['index']}: {item['title']}",
                 "",
                 f"- **File Path:** {bt}{item['mp4_path']}{bt}",
                 f"- **SHA-256:** {bt}{item['sha256']}{bt}",
                 f"- **ffprobe:** {bt}{p['width']}x{p['height']}{bt}, {bt}{p['video_codec']}{bt} / {bt}{p['audio_codec']}{bt} ({p['audio_sample_rate']} Hz, {p['audio_channels']}ch), duration {bt}{p['duration']:.2f}s{bt}, size {bt}{p['size_bytes']:,}{bt} bytes",
-                f"- **Audio Start:** First non-silent sample at {bt}{item['leading_silence_sec']:.3f}s{bt} (zero dead silence at 0.0s)",
-                f"- **Render Wall Time:** {bt}{item['render_wall_sec']}s{bt} (local FFmpeg/Pillow/KittenTTS)",
+                f"- **Voice:** {item['voice']}",
+                f"- **Loudness:** mean {bt}{loud['mean_volume_db']} dB{bt}, max {bt}{loud['max_volume_db']} dB{bt}, integrated {bt}{loud['integrated_lufs']} LUFS{bt}, true peak {bt}{loud['true_peak_dbfs']} dBFS{bt}",
+                f"- **Audio Start:** first audible sound at {bt}{item['leading_silence_sec']:.3f}s{bt}; silences >= 0.7s: {bt}{len(item['long_silences'])}{bt}",
+                f"- **Captions:** {item['caption_cues']} word-synced phrase cues (edge-tts WordBoundary), active word highlighted",
+                f"- **Render Wall Time:** {bt}{item['render_wall_sec']}s{bt}",
                 f"- **Visibility:** {bt}{item['visibility']}{bt} (pending Nathan's explicit approve-first sign-off)",
+                f"- **Affiliate link:** {item['affiliate_url']}",
                 "",
                 "### Exact Metadata",
                 f"- **Title ({item['title_len']}/60 chars):** {bt}{item['title']}{bt}",
-                f"- **Hashtags:** {bt}{tags_str}{bt}",
+                f"- **Hashtags:** {bt}{' '.join(item['hashtags'])}{bt}",
                 "- **Description:**",
                 f"{fence}text",
                 item["description"],
@@ -194,6 +183,7 @@ def main() -> int:
                 item["full_script"],
                 fence,
                 f"  - *Loop bridge:* {item['loop_bridge_note']}",
+                f"- **Whisper (base) transcript check:** {item['whisper_transcript']}",
                 "",
                 "### Pre-Upload Compliance & Approval Gate",
                 "",
@@ -205,7 +195,7 @@ def main() -> int:
         )
 
     packet_path = ROOT_DIR / "battle" / "W1_APPROVAL_PACKET.md"
-    packet_path.write_text("\n".join(packet_lines), encoding="utf-8")
+    packet_path.write_text("\n".join(packet), encoding="utf-8")
     print(f"\nSaved manifest -> {manifest_path}")
     print(f"Saved approval packet -> {packet_path}")
     return 0

@@ -2,14 +2,15 @@
 
 All technical facts are verified engineering/tool standards (ISO 6789 torque wrench
 scale rules, 6-point vs 12-point hex geometry, impact vs drill driver mechanics).
-No fabricated prices, ratings, affiliate URLs, or hands-on claims.
+Affiliate links are approved Amazon AU searches tagged mp2-shed-22.
+No fabricated prices, ratings, or hands-on claims.
 """
 
 from __future__ import annotations
 
 from niches.shed_gear_au import (
     AFFILIATE_DISCLOSURE,
-    AFFILIATE_LINK_PLACEHOLDER,
+    AFFILIATE_URLS,
     ShortBeat,
     ShortSpec,
 )
@@ -21,13 +22,14 @@ SAFETY_DISCLAIMER = (
 
 SHORT_1_SOCKETS = ShortSpec(
     slug="shed_gear_au_w1_s01_sockets",
+    affiliate_url=AFFILIATE_URLS["shed_gear_au_w1_s01_sockets"],
     topic="6-Point vs 12-Point Metric Sockets for Aussie Home Garages",
     title="6-Point vs 12-Point Sockets: Which Stops Rounded Bolts?",
     description=(
         "Stop rounding off rusted bolts in the shed. Here is the exact mechanical difference "
         "between 6-point and 12-point metric sockets, swing-arc angles, and which set to "
         "reach for first on home-garage jobs.\n\n"
-        f"Socket sets & workshop picks: {AFFILIATE_LINK_PLACEHOLDER}\n"
+        f"Socket sets & workshop picks: {AFFILIATE_URLS['shed_gear_au_w1_s01_sockets']}\n"
         f"{AFFILIATE_DISCLOSURE}\n"
         f"{SAFETY_DISCLAIMER}\n\n"
         "#Shorts #DIYAustralia #WorkshopTools #HandTools #ShedGearAU"
@@ -35,13 +37,13 @@ SHORT_1_SOCKETS = ShortSpec(
     hashtags=("#Shorts", "#DIYAustralia", "#WorkshopTools", "#HandTools", "#ShedGearAU"),
     pinned_comment=(
         "Which metric socket size disappears from your shed first—10mm or 12mm? "
-        f"Reference socket sets: {AFFILIATE_LINK_PLACEHOLDER} "
+        f"Reference socket sets: {AFFILIATE_URLS['shed_gear_au_w1_s01_sockets']} "
         f"({AFFILIATE_DISCLOSURE})"
     ),
     visibility="private",
     safety_disclaimer=SAFETY_DISCLAIMER,
     loop_bridge_note=(
-        "Final beat ('Keep six-point sockets on your ratchet first, because...') "
+        "Final beat ('So keep six-point sockets on your ratchet first, and you'll avoid') "
         "bridges grammatically into beat 1 ('Rounding off one rusted bolt...')."
     ),
     beats=(
@@ -137,7 +139,7 @@ SHORT_1_SOCKETS = ShortSpec(
             layout="hook_hero",
             badge="SHED TAKEAWAY",
             headline="6-POINT FIRST EVERY TIME",
-            narration="Keep six-point sockets on your ratchet first, because",
+            narration="So keep six-point sockets on your ratchet first, and you'll avoid",
             caption="Keep 6-point on your ratchet first—save your knuckles and bolts.",
             accent_hex="#EF4444",
             checklist=(
@@ -151,13 +153,14 @@ SHORT_1_SOCKETS = ShortSpec(
 
 SHORT_2_TORQUE = ShortSpec(
     slug="shed_gear_au_w1_s02_torque_wrenches",
+    affiliate_url=AFFILIATE_URLS["shed_gear_au_w1_s02_torque_wrenches"],
     topic="1/4, 3/8 and 1/2 Inch Torque Wrench Nm Ranges & ISO 6789 Rules",
     title="1/4, 3/8 & 1/2 Torque Wrenches: Exact Nm Ranges Explained",
     description=(
         "One torque wrench cannot safely cover every bolt in your shed. Compare typical "
         "1/4-inch, 3/8-inch, and 1/2-inch metric Nm ranges, the ISO 6789 20%-100% accuracy "
         "window, and how to store a click wrench without ruining calibration.\n\n"
-        f"Torque wrench references: {AFFILIATE_LINK_PLACEHOLDER}\n"
+        f"Torque wrench references: {AFFILIATE_URLS['shed_gear_au_w1_s02_torque_wrenches']}\n"
         f"{AFFILIATE_DISCLOSURE}\n"
         f"{SAFETY_DISCLAIMER}\n\n"
         "#Shorts #TorqueWrench #DIYAustralia #CarMaintenance #ShedGearAU"
@@ -165,13 +168,13 @@ SHORT_2_TORQUE = ShortSpec(
     hashtags=("#Shorts", "#TorqueWrench", "#DIYAustralia", "#CarMaintenance", "#ShedGearAU"),
     pinned_comment=(
         "Do you reset your click torque wrench to its lowest scale setting after every job? "
-        f"Torque wrench shortlist: {AFFILIATE_LINK_PLACEHOLDER} "
+        f"Torque wrench shortlist: {AFFILIATE_URLS['shed_gear_au_w1_s02_torque_wrenches']} "
         f"({AFFILIATE_DISCLOSURE})"
     ),
     visibility="private",
     safety_disclaimer=SAFETY_DISCLAIMER,
     loop_bridge_note=(
-        "Final beat ('Match the drive size to the middle of its scale, because...') "
+        "Final beat ('So match the drive size to the middle of its scale, and you'll stop') "
         "bridges grammatically into beat 1 ('Using one torque wrench for every bolt...')."
     ),
     beats=(
@@ -244,7 +247,7 @@ SHORT_2_TORQUE = ShortSpec(
             layout="hook_hero",
             badge="SHED TAKEAWAY",
             headline="AIM FOR MID-SCALE",
-            narration="Match the drive size to the middle of its scale, because",
+            narration="So match the drive size to the middle of its scale, and you'll stop",
             caption="Mid-scale torque = accurate clicks and intact threads.",
             accent_hex="#F59E0B",
             checklist=(
@@ -258,13 +261,14 @@ SHORT_2_TORQUE = ShortSpec(
 
 SHORT_3_IMPACT_VS_DRILL = ShortSpec(
     slug="shed_gear_au_w1_s03_impact_vs_drill",
+    affiliate_url=AFFILIATE_URLS["shed_gear_au_w1_s03_impact_vs_drill"],
     topic="Impact Driver vs Drill Driver: Torque, Clutch & Chuck Mechanics",
     title="Impact Driver vs Drill Driver: When Each One Wins",
     description=(
         "Stop stripping soft timber or twisting your wrist on decking screws. Here is the "
         "exact mechanical difference between an impact driver and a drill driver—chuck type, "
         "clutch control, rotational hammering, and which to grab for Aussie DIY jobs.\n\n"
-        f"Cordless driver references: {AFFILIATE_LINK_PLACEHOLDER}\n"
+        f"Cordless driver references: {AFFILIATE_URLS['shed_gear_au_w1_s03_impact_vs_drill']}\n"
         f"{AFFILIATE_DISCLOSURE}\n"
         f"{SAFETY_DISCLAIMER}\n\n"
         "#Shorts #PowerTools #DIYAustralia #ShedGearAU #Woodworking"
@@ -272,13 +276,13 @@ SHORT_3_IMPACT_VS_DRILL = ShortSpec(
     hashtags=("#Shorts", "#PowerTools", "#DIYAustralia", "#ShedGearAU", "#Woodworking"),
     pinned_comment=(
         "If you could only keep one 18V driver in your shed, which one stays—drill driver or "
-        f"impact driver? Reference kits: {AFFILIATE_LINK_PLACEHOLDER} "
+        f"impact driver? Reference kits: {AFFILIATE_URLS['shed_gear_au_w1_s03_impact_vs_drill']} "
         f"({AFFILIATE_DISCLOSURE})"
     ),
     visibility="private",
     safety_disclaimer=SAFETY_DISCLAIMER,
     loop_bridge_note=(
-        "Final beat ('Save the hammering for long structural screws, because...') "
+        "Final beat ('So save the hammering for long structural screws, and you\'ll stop') "
         "bridges grammatically into beat 1 ('Grabbing an impact driver for every job...')."
     ),
     beats=(
@@ -360,7 +364,7 @@ SHORT_3_IMPACT_VS_DRILL = ShortSpec(
             layout="hook_hero",
             badge="SHED TAKEAWAY",
             headline="MATCH TOOL TO FASTENER",
-            narration="Save the hammering for long structural screws, because",
+            narration="So save the hammering for long structural screws, and you'll stop",
             caption="Drill for holes & finesse; impact for long timber & tough bolts.",
             accent_hex="#F59E0B",
             checklist=(

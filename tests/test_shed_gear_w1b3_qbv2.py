@@ -187,5 +187,47 @@ class TestHomelabArtifactLoader(unittest.TestCase):
             self.assertEqual(loaded.size, (1080, 1920))
 
 
+
+class TestQualityBarV2Renderer(unittest.TestCase):
+    def test_resolve_beat_slots_locks_frame1_and_covers_all_w1b3_plans(self) -> None:
+        from niches.shed_gear_qbv2_render import resolve_beat_slots
+
+        for plan in W1B3_PLANS:
+            slots = resolve_beat_slots(plan)
+            self.assertEqual(len(slots), len(plan.spec.beats))
+            self.assertEqual(slots[0], "frame1")
+            for s in slots:
+                self.assertIn(s, plan.artifact_slots)
+
+        with self.assertRaises(ValueError):
+            resolve_beat_slots(
+                SHORT_07_SCREW_EXTRACTORS,
+                beat_slot_map=("scene2", "frame1", "scene2", "scene3", "scene3"),
+            )
+
+    def test_render_qbv2_scene_frame_frame1_clean_and_beats_in_safe_zone(self) -> None:
+        from niches.shed_gear_au import SAFE_X_MAX, SAFE_X_MIN, SAFE_Y_MAX, SAFE_Y_MIN
+        from niches.shed_gear_qbv2_render import render_qbv2_scene_frame
+
+        photo = Image.new("RGB", (1080, 1920), (42, 48, 56))
+        spec = SHORT_07_SCREW_EXTRACTORS.spec
+
+        # Beat 0 (Frame 1): zero text-card overlay boxes
+        f0, boxes0 = render_qbv2_scene_frame(photo, spec.beats[0], 0, len(spec.beats), SHORT_07_SCREW_EXTRACTORS.theme_key)
+        self.assertEqual(f0.size, (1080, 1920))
+        self.assertEqual(boxes0, [])
+
+        # Beats 1..N-1: sleek translucent pill strictly inside safe zone
+        for idx in range(1, len(spec.beats)):
+            img, boxes = render_qbv2_scene_frame(photo, spec.beats[idx], idx, len(spec.beats), SHORT_07_SCREW_EXTRACTORS.theme_key)
+            self.assertEqual(img.size, (1080, 1920))
+            self.assertEqual(len(boxes), 1)
+            b = boxes[0]
+            self.assertGreaterEqual(b.x1, SAFE_X_MIN)
+            self.assertLessEqual(b.x2, SAFE_X_MAX)
+            self.assertGreaterEqual(b.y1, SAFE_Y_MIN)
+            self.assertLessEqual(b.y2, SAFE_Y_MAX)
+
+
 if __name__ == "__main__":
     unittest.main()

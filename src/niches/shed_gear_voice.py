@@ -153,11 +153,34 @@ def synthesize_beat(
     name: str,
     voice: str = TTS_VOICE,
     rate: str = TTS_RATE,
+    max_attempts: int = 4,
 ) -> BeatAudio:
-    """Synthesize one narration beat with the AU neural voice and word timings."""
+    """Synthesize one narration beat with the AU neural voice and word timings (with backoff retry)."""
+    import time as _time
+
     mp3_path = os.path.join(workdir, f"{name}.mp3")
     spoken = normalize_for_speech(text)
-    words = asyncio.run(_synthesize(spoken, voice, rate, mp3_path))
+    last_err: Exception | None = None
+    words: list[WordTiming] = []
+    for attempt in range(1, max_attempts + 1):
+        try:
+            words = asyncio.run(_synthesize(spoken, voice, rate, mp3_path))
+            if os.path.isfile(mp3_path) and os.path.getsize(mp3_path) > 0:
+                break
+            raise RuntimeError("edge-tts returned empty MP3 file")
+        except Exception as exc:
+            last_err = exc
+            if os.path.isfile(mp3_path):
+                try:
+                    os.remove(mp3_path)
+                except OSError:
+                    pass
+            if attempt >= max_attempts:
+                raise
+            _time.sleep(1.5 * (2 ** (attempt - 1)))
+    else:
+        if last_err is not None:
+            raise last_err
     samples = decode_audio(mp3_path)
     return trim_dead_air(samples, words)
 

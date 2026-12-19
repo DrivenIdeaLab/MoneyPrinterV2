@@ -1,36 +1,35 @@
 # battle/STATUS.md
-# Bot: MP2 | Battle: B0 | Updated: 2026-12-19 | Keep updates <= ~50 lines.
+# Bot: MP2 | Battle: W1 | Updated: 2026-12-19 | Keep updates <= ~50 lines.
 
 ## Current state
-- Phase: verifying
-- Branch + PR: battle/b0-audit — https://github.com/DrivenIdeaLab/MoneyPrinterV2/pull/1
-- Last verified run: PYTHONPATH=src ./venv/bin/python -m unittest discover -s tests -v (19/19 OK) + local Short dry-run (23.03s 1080x1920 MP4 in 16.50s)
+- Phase: verifying (APPROVE-FIRST GATE — 3 Shorts rendered, 0 public uploads)
+- Branch + PR: battle/w1-shed-gear-au — (opening PR)
+- Last verified run: PYTHONPATH=src ./venv/bin/python -m unittest discover -s tests -v (27/27 OK) + 3 Shed Gear AU Shorts rendered & compliance-gated (1080x1920 H.264/AAC, $0.00)
 
 ## Costs (cumulative this battle)
 - External spend AUD: $0.00
-- Est. tokens used: ~45k (target cap: ~150k)
-- Cost per shipped asset: AUD 0.00 (time: 0.28 min/asset local render; excludes LLM+image gen pending model/key)
+- Est. tokens used: ~55k (local Ollama llama3.1:8b + KittenTTS + Pillow/FFmpeg + faster-whisper)
+- Cost per shipped asset: AUD 0.00 (avg local render: 18.1s/Short; 33.27s / 34.53s / 37.43s)
 
 ## Revenue log
 - Verified net revenue AUD: $0.00 (cleared/payable only, tagged bot_id=MP2)
-- Signals (not revenue): clicks 0 / views 0 / subs 0
+- Signals (not revenue): clicks 0 / views 0 / subs 0 (awaiting approve-first upload sign-off)
 
 ## Experiments
 | # | Hypothesis | Metric | Result | Verdict |
 |---|---|---|---|---|
 | E0 | Local Short pipeline renders valid 9:16 MP4 at $0 external spend | ffprobe valid MP4 + wall time | 23.03s 1080x1920 MP4 in 16.50s ($0.00) | keep |
+| E1 | Anti-slop Shed Gear AU pipeline (av<16 + Ollama + safe-zone renderer + 5-gate validator) produces 3 review-ready Shorts at $0 | 27/27 tests + 3/3 5-gate PASS | 3/3 PASS (33.3s, 34.5s, 37.4s; avg 18.1s render; $0.00) | keep |
 
 ## Next
-- Next experiment: E1 — Pull local Ollama model (e.g. llama3.2:3b) + fix PyAV/faster-whisper subtitle pin + generate 5 review-ready AU Tools & Hardware Shorts ($0 AUD; done = 5 subtitled MP4s ready for Nathan's approve-first queue)
-- ETA: Week 1 (within 24h of B1 activation)
+- Next experiment: E2 — Upload Nathan-approved Shorts 1-3 to @ShedGearAU (private -> public per approval) with live Amazon Associates AU links and review 7-day VVSA/retention ($0 AUD)
+- ETA: Immediately upon Nathan's approve-first sign-off + Amazon Associates AU tracking ID
 
 ## ESCALATION FOR NATHAN (batched — or "none")
-- [ ] YouTube channel + YouTube Data API v3 OAuth (or approved Firefox profile) — config: `firefox_profile` / new OAuth creds in `.mp/` — FREE
-- [ ] Amazon Associates Australia account + tracking ID (`bot_id=MP2`) — config: affiliate link store / `.mp/` — FREE (requires 3 sales in 180d)
-- [ ] Gemini API key (Nano Banana 2 image gen) — config: `nanobanana2_api_key` or env `GEMINI_API_KEY` — FREE tier / pay-as-you-go (optional if switching to local/stock visuals)
-- [ ] Local Ollama model pull approval (`ollama pull llama3.2:3b`, ~2 GB disk) — config: `ollama_model` in `config.json` — FREE
-- [ ] (Optional, Week 2+ only) Dedicated outreach sender inbox + AU Spam Act approval (niche/copy/<=20/day cap) — config: `email.*` in `config.json` — FREE (Gmail) or ~A$10-20/mo custom domain
-- [ ] (Benched for now) Post Bridge plan ($39 USD/mo Marketer) & X API pay-per-use ($0.20 USD/link post) — PAID; do not activate until revenue-proven
+- [ ] Approve-first sign-off on Shorts 1-3 exact packages in battle/W1_APPROVAL_PACKET.md (hashes, titles, descriptions, pinned comments) — FREE
+- [ ] Amazon Associates Australia tracking ID (bot_id=MP2) to replace [AMAZON_AU_LINK_PENDING] — config: affiliate link store / .mp/ — FREE
+- [ ] One-time YouTube Data API v3 OAuth browser consent using .mp/client_secret.json once Shorts 1-3 are approved — FREE
+- [ ] (Optional, still $0 local bypass active) GEMINI_API_KEY / nanobanana2_api_key if switching from local graphics to AI image gen — FREE tier / paid
 
 ## BLOCKED (or "not blocked")
-- Full unattended LLM+Image+Subtitle Short run blocked on: (1) Ollama has 0 models pulled at 127.0.0.1:11434; (2) `nanobanana2_api_key` / `GEMINI_API_KEY` unset ($0 spend rule); (3) `faster-whisper 1.2.1` + `av 19.1.0` throws `open() got an unexpected keyword argument 'metadata_errors'` (fixable by pinning `av<16` in B1).
+- not blocked for W1 rendering/compliance (faster-whisper av<16 fixed; local graphics bypass Nano Banana 2 key). Public upload paused strictly on Nathan's approve-first gate + Amazon Associates AU tracking ID.

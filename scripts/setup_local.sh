@@ -13,8 +13,16 @@ fi
 
 PYTHON_BIN="${ROOT_DIR}/venv/bin/python"
 if [[ ! -x "$PYTHON_BIN" ]]; then
-  python3 -m venv venv
-  echo "[setup] Created virtual environment at venv/"
+  if command -v python3.12 >/dev/null 2>&1; then
+    python3.12 -m venv venv
+    echo "[setup] Created Python 3.12 virtual environment at venv/"
+  elif command -v uv >/dev/null 2>&1; then
+    uv venv --python 3.12 --seed venv
+    echo "[setup] Created Python 3.12 virtual environment at venv/ via uv"
+  else
+    python3 -m venv venv
+    echo "[setup] Created virtual environment at venv/ (warning: Python 3.12 recommended)"
+  fi
 fi
 
 "$PYTHON_BIN" -m ensurepip --upgrade >/dev/null 2>&1 || true

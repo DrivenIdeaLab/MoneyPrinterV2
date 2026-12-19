@@ -17,7 +17,6 @@ from constants import *
 from typing import List
 from moviepy.editor import *
 from termcolor import colored
-from selenium_firefox import *
 from selenium import webdriver
 from moviepy.video.fx.all import crop
 from moviepy.config import change_settings
@@ -27,6 +26,11 @@ from selenium.webdriver.firefox.options import Options
 from moviepy.video.tools.subtitles import SubtitlesClip
 from webdriver_manager.firefox import GeckoDriverManager
 from datetime import datetime
+
+# Pillow>=10 compatibility for moviepy 1.0.3 resize (Image.ANTIALIAS removed in Pillow 10)
+from PIL import Image as _PILImage
+if not hasattr(_PILImage, "ANTIALIAS"):
+    _PILImage.ANTIALIAS = _PILImage.Resampling.LANCZOS
 
 # Set ImageMagick Path
 change_settings({"IMAGEMAGICK_BINARY": get_imagemagick_path()})
@@ -54,6 +58,7 @@ class YouTube:
         fp_profile_path: str,
         niche: str,
         language: str,
+        launch_browser: bool = True,
     ) -> None:
         """
         Constructor for YouTube Class.
@@ -76,28 +81,30 @@ class YouTube:
 
         self.images = []
 
-        # Initialize the Firefox profile
-        self.options: Options = Options()
+        self.browser = None
+        if launch_browser:
+            # Initialize the Firefox profile
+            self.options: Options = Options()
 
-        # Set headless state of browser
-        if get_headless():
-            self.options.add_argument("--headless")
+            # Set headless state of browser
+            if get_headless():
+                self.options.add_argument("--headless")
 
-        if not os.path.isdir(self._fp_profile_path):
-            raise ValueError(
-                f"Firefox profile path does not exist or is not a directory: {self._fp_profile_path}"
+            if not os.path.isdir(self._fp_profile_path):
+                raise ValueError(
+                    f"Firefox profile path does not exist or is not a directory: {self._fp_profile_path}"
+                )
+
+            self.options.add_argument("-profile")
+            self.options.add_argument(self._fp_profile_path)
+
+            # Set the service
+            self.service: Service = Service(GeckoDriverManager().install())
+
+            # Initialize the browser
+            self.browser: webdriver.Firefox = webdriver.Firefox(
+                service=self.service, options=self.options
             )
-
-        self.options.add_argument("-profile")
-        self.options.add_argument(self._fp_profile_path)
-
-        # Set the service
-        self.service: Service = Service(GeckoDriverManager().install())
-
-        # Initialize the browser
-        self.browser: webdriver.Firefox = webdriver.Firefox(
-            service=self.service, options=self.options
-        )
 
     @property
     def niche(self) -> str:
@@ -738,6 +745,9 @@ class YouTube:
         Returns:
             success (bool): Whether the upload was successful or not.
         """
+        if self.browser is None:
+            raise RuntimeError("Cannot upload video when YouTube was initialized with launch_browser=False.")
+
         try:
             self.get_channel_id()
 
